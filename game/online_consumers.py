@@ -14,13 +14,14 @@ games = {}
 def new_game(map_name):
     level = load_raw_map_data(map_name)
     space = create_space()
-    walls, ball1, ball2, hole = build_versus_level(space, level)
+    walls, ball1, ball2, hole, zones = build_versus_level(space, level)
     return {
         "level": level,
         "space": space,
         "walls": walls,
         "balls": [ball1, ball2],
         "hole": hole,
+        "zones": zones,
         "slingshot": Slingshot(),
         "turn": 0,
         "hits": [0, 0],
@@ -68,7 +69,10 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
     async def game_loop(self):
         while self.room_id in games:
             game = games[self.room_id]
-            for ball in game["balls"]:
+            for player, ball in enumerate(game["balls"]):
+                for zone in game["zones"]:
+                    if zone.apply(ball, 1 / 60) == "WATER_HAZARD":
+                        game["hits"][player] += 1
                 game["hole"].apply_gravity(ball)
             update_space(game["space"])
             if game["winner"] is None:

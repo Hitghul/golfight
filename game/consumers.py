@@ -25,10 +25,10 @@ class GameConsumer(AsyncJsonWebsocketConsumer):
         self.level = load_raw_map_data(get_random_map_name())
         self.space = create_space()
         if self.players == 1:
-            self.walls, ball, self.hole = build_level(self.space, self.level)
+            self.walls, ball, self.hole, self.zones = build_level(self.space, self.level)
             self.balls = [ball]
         else:
-            self.walls, ball1, ball2, self.hole = build_versus_level(self.space, self.level)
+            self.walls, ball1, ball2, self.hole, self.zones = build_versus_level(self.space, self.level)
             self.balls = [ball1, ball2]
         self.slingshot = Slingshot()
         self.turn = 0
@@ -49,7 +49,10 @@ class GameConsumer(AsyncJsonWebsocketConsumer):
 
     async def game_loop(self):
         while self.connected:
-            for ball in self.balls:
+            for player, ball in enumerate(self.balls):
+                for zone in self.zones:
+                    if zone.apply(ball, 1 / 60) == "WATER_HAZARD":
+                        self.hits[player] += 1
                 self.hole.apply_gravity(ball)
             update_space(self.space)
             for player, ball in enumerate(self.balls):
