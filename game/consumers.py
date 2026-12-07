@@ -4,6 +4,7 @@ from src.core.physics import create_space, update_space
 from src.levels.map_loader import load_raw_map_data, get_random_map_name
 from src.levels.level_factory import build_level, build_versus_level
 from src.systems.slingshot import Slingshot
+from game.online_consumers import OnlineConsumer, games, new_game, level_message, player_to_act
 
 class GameConsumer(AsyncJsonWebsocketConsumer):
     players = 1
@@ -25,10 +26,10 @@ class GameConsumer(AsyncJsonWebsocketConsumer):
         self.level = load_raw_map_data(get_random_map_name())
         self.space = create_space()
         if self.players == 1:
-            self.walls, ball, self.hole = build_level(self.space, self.level)
+            self.walls, ball, self.hole, self.zones = build_level(self.space, self.level)
             self.balls = [ball]
         else:
-            self.walls, ball1, ball2, self.hole = build_versus_level(self.space, self.level)
+            self.walls, ball1, ball2, self.hole, self.zones = build_versus_level(self.space, self.level)
             self.balls = [ball1, ball2]
         self.slingshot = Slingshot()
         self.turn = 0
@@ -49,7 +50,10 @@ class GameConsumer(AsyncJsonWebsocketConsumer):
 
     async def game_loop(self):
         while self.connected:
-            for ball in self.balls:
+            for player, ball in enumerate(self.balls):
+                for zone in self.zones:
+                    if zone.apply(ball, 1 / 60) == "WATER_HAZARD":
+                        self.hits[player] += 1
                 self.hole.apply_gravity(ball)
             update_space(self.space)
             for player, ball in enumerate(self.balls):
@@ -63,5 +67,21 @@ class GameConsumer(AsyncJsonWebsocketConsumer):
             await asyncio.sleep(1 / 60)
 
 
-class VersusConsumer(GameConsumer):
-    players = 2
+class VersusConsumer(OnlineConsumer):
+    async def connect(self):
+        self.room_id = id(self)
+        if not self.scope["user"].is_authenticated:
+            await self.close()
+            return
+        self.username = self.scope["user"].username
+        game = new_game(get_random_map_name())
+        game["connected"].add(self.username)
+        games[self.room_id] = game
+        await self.accept()
+        await self.channel_layer.group_add(f"game_{self.room_id}", self.channel_name)
+        await self.send_json(level_message(game))
+        asyncio.create_task(self.game_loop())
+
+    async def receive_json(self, content):
+        self.player = player_to_act(games[self.room_id])
+        await super().receive_json(content)
