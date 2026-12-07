@@ -1,26 +1,37 @@
 import asyncio
+import math
 
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
 from lobby.consumers import rooms, in_room
 from src.core.physics import create_space, update_space
+from src.entities.hole import Hole
+from src.entities.wall import Wall
 from src.levels.level_factory import build_versus_level
 from src.levels.map_loader import load_raw_map_data
 from src.systems.slingshot import Slingshot
 
 games = {}
+MAX_WALL_LENGTH = 75
 
 
 def new_game(map_name):
     level = load_raw_map_data(map_name)
     space = create_space()
     walls, ball1, ball2, hole, zones = build_versus_level(space, level)
+    ball1.body.position = (-100, -100)
+    ball2.body.position = (-200, -100)
     return {
         "level": level,
         "space": space,
         "walls": walls,
         "balls": [ball1, ball2],
-        "hole": hole,
+        "holes": [Hole(-1000, -1000), Hole(-1000, -1000)],
+        "traps": [],
+        "shots": 0,
+        "map": map_name,
+        "phase": "placement",
+        "step": 0,
         "zones": zones,
         "slingshot": Slingshot(),
         "turn": 0,
@@ -40,6 +51,19 @@ def level_message(game):
         "max_power": game["slingshot"].max_power,
         "colors": [ball.color for ball in game["balls"]],
     }
+
+
+def player_to_act(game):
+    if game["phase"] == "placement":
+        return game["step"] // 2
+    if game["phase"] == "trap":
+        return 1 - game["turn"]
+    return game["turn"]
+
+
+def is_remove_round(game):
+    round_number = game["shots"] // 2
+    return round_number % 2 == 1
 
 
 class OnlineConsumer(AsyncJsonWebsocketConsumer):
@@ -73,21 +97,29 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
                 for zone in game["zones"]:
                     if zone.apply(ball, 1 / 60) == "WATER_HAZARD":
                         game["hits"][player] += 1
-                game["hole"].apply_gravity(ball)
+                game["holes"][player].apply_gravity(ball)
             update_space(game["space"])
             if game["winner"] is None:
                 for player, ball in enumerate(game["balls"]):
-                    if game["hole"].is_ball_in(ball):
+                    if game["holes"][player].is_ball_in(ball):
                         game["winner"] = player
                         game["score"][player] += 1
                         await self.channel_layer.group_send(f"game_{self.room_id}",{"type": "game.send", "data": {"type": "scored", "player": player, "score": game["score"]}},)
                         break
+            if game["phase"] == "moving" and all(ball.is_stopped() for ball in game["balls"]):
+                game["phase"] = "trap"
             state = {
                 "type": "state",
                 "balls": [ball.pos for ball in game["balls"]],
                 "turn": game["turn"],
                 "can_shoot": game["balls"][game["turn"]].is_stopped(),
                 "hits": game["hits"],
+                "phase": game["phase"],
+                "step": game["step"],
+                "actor": player_to_act(game),
+                "holes": [hole.pos for hole in game["holes"]],
+                "traps": [[*wall.p1, *wall.p2] for wall in game["traps"]],
+                "remove_round": is_remove_round(game),
             }
             await self.channel_layer.group_send(f"game_{self.room_id}", {"type": "game.send", "data": state})
             await asyncio.sleep(1 / 60)
@@ -99,7 +131,15 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
         game = games[self.room_id]
         if game["winner"] is not None:
             return
-        if game["turn"] != self.player:
+        if player_to_act(game) != self.player:
+            return
+        if game["phase"] == "placement" and "place" in content:
+            self.place(game, tuple(content["place"]))
+            return
+        if game["phase"] == "trap" and isinstance(content, dict):
+            self.trap(game, content)
+            return
+        if game["phase"] != "shoot" or isinstance(content, dict):
             return
         start, end = content
         ball = game["balls"][self.player]
@@ -108,6 +148,37 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
             if game["slingshot"].release(end, ball):
                 game["hits"][self.player] += 1
                 game["turn"] = (game["turn"] + 1) % 2
+                game["phase"] = "moving"
+                game["shots"] += 1
+
+    def place(self, game, pos):
+        if any(zone.zone_type == "water" and zone.contains(pos) for zone in game["zones"]):
+            return
+        opponent = 1 - self.player
+        if game["step"] % 2 == 0:
+            game["balls"][opponent].body.position = pos
+            game["balls"][opponent].last_safe_pos = pos
+        else:
+            game["holes"][opponent].pos = pos
+        game["step"] += 1
+        if game["step"] == 4:
+            game["phase"] = "trap"
+
+    def trap(self, game, content):
+        if "add_wall" in content and not is_remove_round(game):
+            x1, y1, x2, y2 = content["add_wall"]
+            length = math.hypot(x2 - x1, y2 - y1)
+            if length > MAX_WALL_LENGTH:
+                x2 = x1 + (x2 - x1) * MAX_WALL_LENGTH / length
+                y2 = y1 + (y2 - y1) * MAX_WALL_LENGTH / length
+            game["traps"].append(Wall(game["space"], (x1, y1), (x2, y2)))
+            game["phase"] = "shoot"
+        if "remove_wall" in content and is_remove_round(game):
+            wall = game["traps"].pop(content["remove_wall"])
+            game["space"].remove(wall.body, wall.shape)
+            game["phase"] = "shoot"
+        if "skip" in content:
+            game["phase"] = "shoot"
 
     async def disconnect(self, code):
         await self.channel_layer.group_discard(f"game_{self.room_id}", self.channel_name)
@@ -123,7 +194,7 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
             return
         if choice == "replay":
             game["votes"].add(self.username)
-            if len(game["votes"]) == 2:
+            if game["votes"] == game["connected"]:
                 await self.new_round()
         elif choice == "quit":
             await self.end_session()
@@ -138,7 +209,7 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
 
     async def new_round(self):
         old = games[self.room_id]
-        game = new_game(rooms[self.room_id]["map"])
+        game = new_game(old["map"])
         game["score"] = old["score"]
         game["connected"] = old["connected"]
         games[self.room_id] = game

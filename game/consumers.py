@@ -4,6 +4,7 @@ from src.core.physics import create_space, update_space
 from src.levels.map_loader import load_raw_map_data, get_random_map_name
 from src.levels.level_factory import build_level, build_versus_level
 from src.systems.slingshot import Slingshot
+from game.online_consumers import OnlineConsumer, games, new_game, level_message, player_to_act
 
 class GameConsumer(AsyncJsonWebsocketConsumer):
     players = 1
@@ -66,5 +67,21 @@ class GameConsumer(AsyncJsonWebsocketConsumer):
             await asyncio.sleep(1 / 60)
 
 
-class VersusConsumer(GameConsumer):
-    players = 2
+class VersusConsumer(OnlineConsumer):
+    async def connect(self):
+        self.room_id = id(self)
+        if not self.scope["user"].is_authenticated:
+            await self.close()
+            return
+        self.username = self.scope["user"].username
+        game = new_game(get_random_map_name())
+        game["connected"].add(self.username)
+        games[self.room_id] = game
+        await self.accept()
+        await self.channel_layer.group_add(f"game_{self.room_id}", self.channel_name)
+        await self.send_json(level_message(game))
+        asyncio.create_task(self.game_loop())
+
+    async def receive_json(self, content):
+        self.player = player_to_act(games[self.room_id])
+        await super().receive_json(content)
