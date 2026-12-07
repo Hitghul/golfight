@@ -1,4 +1,6 @@
-<link rel="stylesheet" href="/static/style.css">
+{% extends "base.html" %}
+
+{% block content %}
 <h1>Lobby - {{ user.username }}</h1>
 <button onclick="location.href = '/'">Back to menu</button>
 <p id="status"></p>
@@ -102,3 +104,4 @@
   }
 
 </script>
+{% endblock %}

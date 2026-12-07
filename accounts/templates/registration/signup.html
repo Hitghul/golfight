@@ -1,4 +1,6 @@
-<link rel="stylesheet" href="/static/style.css">
+{% extends "base.html" %}
+
+{% block content %}
 <h1>Golfight - Signup</h1>
 
 <form method="post">
@@ -8,3 +10,4 @@
 </form>
 
 <p>Already have an account? <a href="{% url 'login' %}">Login</a></p>
+{% endblock %}

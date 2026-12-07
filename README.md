@@ -19,19 +19,6 @@ Pour jouer au mode online sur le même pc, ouvrez une fenêtre normale et une fe
 
 Arrêter : `docker compose down`
 
-## Lancer la version pygame en local
-
-Prérequis : Python 3
-
-```bash
-python3 -m venv env
-source env/bin/activate
-pip install -r requirements.txt
-python main.py
-```
-
-Sous Windows : `python -m venv env` puis `env\Scripts\activate`
-
 ---
 
 ## Comptes par défaut

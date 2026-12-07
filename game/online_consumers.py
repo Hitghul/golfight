@@ -8,12 +8,12 @@ from django.utils import timezone
 
 from game.models import Map, Participation, Round, Session
 from lobby.consumers import rooms, in_room
-from src.core.physics import create_space, update_space
-from src.entities.hole import Hole
-from src.entities.wall import Wall
-from src.levels.level_factory import build_versus_level
-from src.levels.map_loader import load_raw_map_data
-from src.systems.slingshot import Slingshot
+from game.engine.physics import create_space, update_space
+from game.engine.hole import Hole
+from game.engine.wall import Wall
+from game.engine.level_factory import build_versus_level
+from game.engine.map_loader import load_raw_map_data
+from game.engine.slingshot import Slingshot
 
 games = {}
 MAX_WALL_LENGTH = 75
@@ -22,13 +22,10 @@ MAX_WALL_LENGTH = 75
 def new_game(map_name):
     level = load_raw_map_data(map_name)
     space = create_space()
-    walls, ball1, ball2, hole, zones = build_versus_level(space, level)
-    ball1.body.position = (-100, -100)
-    ball2.body.position = (-200, -100)
+    ball1, ball2, zones = build_versus_level(space, level)
     return {
         "level": level,
         "space": space,
-        "walls": walls,
         "balls": [ball1, ball2],
         "holes": [Hole(-1000, -1000), Hole(-1000, -1000)],
         "traps": [],

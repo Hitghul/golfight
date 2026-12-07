@@ -5,7 +5,7 @@ from django.shortcuts import render
 
 @login_required
 def home(request):
-    return render(request, "index.html")
+    return render(request, "game/index.html")
 
 def health(request):
     return HttpResponse("ok")
