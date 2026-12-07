@@ -7,7 +7,7 @@ pending_invites = set()
 rooms = {}
 in_room = set()
 room_ids = itertools.count(1)
-MAPS = ["map_square.json", "map_triangle.json", "map_octagon.json"]
+MAPS = ["map_square.json", "map_triangle.json", "map_octagon.json", "map_hazards.json"]
 
 
 class LobbyConsumer(AsyncJsonWebsocketConsumer):

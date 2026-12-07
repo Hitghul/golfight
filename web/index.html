@@ -19,6 +19,9 @@
 
   <div id="play" class="screen" hidden>
     <button id="back-button" class="small" onclick="backToMenu()">Back to menu</button>
+    <div id="skip" hidden>
+      <button class="small" onclick="sendSkip()">Skip</button>
+    </div>
     <div id="vote" hidden>
       <button class="small" onclick="sendVote('replay')">Replay</button>
       <button class="small" onclick="sendVote('quit')">Quit</button>
