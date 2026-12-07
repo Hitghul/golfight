@@ -42,6 +42,7 @@ class GameConsumer(AsyncJsonWebsocketConsumer):
                 "score": self.score,
                 "max_power": self.slingshot.max_power,
                 "colors": [self.ball.color],
+                "names": [self.scope["user"].username],
             }
         )
 
@@ -76,6 +77,7 @@ class GameConsumer(AsyncJsonWebsocketConsumer):
                     "turn": 0,
                     "can_shoot": self.ball.is_stopped(),
                     "hits": self.hits,
+                    "speeds": [int(self.ball.speed)],
                 }
             )
             await asyncio.sleep(1 / 60)
@@ -88,7 +90,7 @@ class VersusConsumer(OnlineConsumer):
             await self.close()
             return
         self.username = self.scope["user"].username
-        game = new_game(get_random_map_name())
+        game = new_game(get_random_map_name(), [])
         game["connected"].add(self.username)
         games[self.room_id] = game
         await self.accept()

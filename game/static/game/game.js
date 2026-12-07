@@ -18,15 +18,17 @@ let holes = null;
 let traps = [];
 let removeRound = false;
 let wallStart = null;
+let speeds = [];
+let waiting = false;
 const MAX_WALL_LENGTH = 75;
 
 function onMessage(event) {
   const data = JSON.parse(event.data);
   if (data.type === "level") {
     level = data;
-    winner = null;
+    winner = data.winner ?? null;
     wallStart = null;
-    document.getElementById("vote").hidden = true;
+    document.getElementById("vote").hidden = winner === null;
   } else if (data.type === "state") {
     balls = data.balls;
     turn = data.turn;
@@ -38,6 +40,8 @@ function onMessage(event) {
     holes = data.holes;
     traps = data.traps || [];
     removeRound = data.remove_round;
+    speeds = data.speeds;
+    waiting = data.waiting;
     } else if (data.type === "scored") {
     winner = data.player;
     level.score = data.score;
@@ -46,6 +50,8 @@ function onMessage(event) {
     }
   } else if (data.type === "you") {
     myPlayer = data.player;
+  } else if (data.type === "forfeit") {
+    alert("Your opponent left the game");
   } else if (data.type === "quit") {
     backToMenu();
   }
@@ -95,6 +101,14 @@ function isMyAction() {
 
 function canTrap() {
   return phase === "trap" && isMyAction() && winner === null;
+}
+
+function canShootNow() {
+  return canShoot && winner === null && (!phase || phase === "shoot") && (myPlayer === null || turn === myPlayer);
+}
+
+function playerName(player) {
+  return level.names[player] || `Player ${player + 1}`;
 }
 
 function sendSkip() {
@@ -248,7 +262,13 @@ function draw() {
     ctx.fillText(`Score : ${level.score.join(" - ")}`, 20, 45);
     for (let player = 0; player < hits.length; player++) {
       ctx.fillStyle = `rgb(${level.colors[player]})`;
-      ctx.fillText(`Hits : ${hits[player]}`, 20, 85 + 40 * player);
+      ctx.fillText(`${playerName(player)} · Hits : ${hits[player]} · Speed : ${speeds[player]}`, 20, 85 + 40 * player);
+    }
+    ctx.fillStyle = canShootNow() ? "lime" : "silver";
+    ctx.fillText(canShootNow() ? "Ready to shoot" : "Cannot shoot yet", 20, 85 + 40 * hits.length);
+    if (waiting) {
+      ctx.fillStyle = "white";
+      ctx.fillText("Waiting for the opponent...", 20, canvas.height - 30);
     }
     if (balls.length > 1) {
       ctx.fillStyle = `rgb(${level.colors[actor]})`;
@@ -278,7 +298,7 @@ function draw() {
       ctx.fillStyle = "gold";
       ctx.textAlign = "center";
       ctx.font = "bold 50px Arial";
-      ctx.fillText(balls.length > 1 ? `Player ${winner + 1} wins !` : "Scored !", canvas.width / 2, canvas.height / 2);
+      ctx.fillText(balls.length > 1 ? `${playerName(winner)} wins !` : "Scored !", canvas.width / 2, canvas.height / 2);
       ctx.textAlign = "left";
     }
   }
