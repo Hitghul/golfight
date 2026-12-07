@@ -1,6 +1,7 @@
 pygame-ce
 pymunk
 django
+django-extensions
 channels
 daphne
 psycopg[binary]
