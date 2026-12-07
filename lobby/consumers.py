@@ -29,7 +29,10 @@ class LobbyConsumer(AsyncJsonWebsocketConsumer):
             if room is not None:
                 for name in room["players"]:
                     in_room.discard(name)
-                await self.channel_layer.group_send(f"room_{self.room_id}", {"type": "room.closed", "from": self.username})
+                await self.channel_layer.group_send(
+                    f"room_{self.room_id}",
+                    {"type": "room.closed", "from": self.username},
+                )
         if online_players.get(self.username) == self.channel_name:
             online_players.pop(self.username)
         await self.channel_layer.group_discard("lobby", self.channel_name)
@@ -75,7 +78,11 @@ class LobbyConsumer(AsyncJsonWebsocketConsumer):
             pending_invites.discard((target, self.username))
             await self.channel_layer.send(
                 address,
-                {"type": "invite.answer", "from": self.username, "accepted": content.get("accepted")},
+                {
+                    "type": "invite.answer",
+                    "from": self.username,
+                    "accepted": content.get("accepted"),
+                },
             )
             if content.get("accepted"):
                 room_id = next(room_ids)
@@ -98,11 +105,13 @@ class LobbyConsumer(AsyncJsonWebsocketConsumer):
         await self.send_json({"type": "invite", "from": event["from"]})
 
     async def invite_answer(self, event):
-        await self.send_json({
-            "type": "answer",
-            "from": event["from"],
-            "accepted": event["accepted"],
-        })
+        await self.send_json(
+            {
+                "type": "answer",
+                "from": event["from"],
+                "accepted": event["accepted"],
+            }
+        )
 
     async def room_joined(self, event):
         self.room_id = event["room_id"]
@@ -121,23 +130,32 @@ class LobbyConsumer(AsyncJsonWebsocketConsumer):
             room["ready"].clear()
         elif action == "ready":
             room["ready"].add(self.username)
-        await self.channel_layer.group_send(f"room_{self.room_id}", {"type": "room.update"})
+        await self.channel_layer.group_send(
+            f"room_{self.room_id}", {"type": "room.update"}
+        )
         if len(room["ready"]) == 2:
             room["started"] = True
-            await self.channel_layer.group_send(f"room_{self.room_id}", {"type": "game.start", "map": room["map"], "room_id": self.room_id})
+            await self.channel_layer.group_send(
+                f"room_{self.room_id}",
+                {"type": "game.start", "map": room["map"], "room_id": self.room_id},
+            )
 
     async def room_update(self, event):
         room = rooms[self.room_id]
-        await self.send_json({
-            "type": "room",
-            "players": room["players"],
-            "map": room["map"],
-            "ready": sorted(room["ready"]),
-        })
+        await self.send_json(
+            {
+                "type": "room",
+                "players": room["players"],
+                "map": room["map"],
+                "ready": sorted(room["ready"]),
+            }
+        )
 
     async def room_closed(self, event):
         self.room_id = None
         await self.send_json({"type": "room_closed", "from": event["from"]})
 
     async def game_start(self, event):
-        await self.send_json({"type": "start", "map": event["map"], "room_id": event["room_id"]})
+        await self.send_json(
+            {"type": "start", "map": event["map"], "room_id": event["room_id"]}
+        )

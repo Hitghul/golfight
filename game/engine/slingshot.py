@@ -1,5 +1,7 @@
 import math
+
 from game.engine.physics import reset_body_momentum
+
 
 class Slingshot:
     def __init__(self, max_power=200, multiplier=5):

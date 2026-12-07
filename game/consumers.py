@@ -1,10 +1,19 @@
 import asyncio
+
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
-from game.engine.physics import create_space, update_space
-from game.engine.map_loader import load_raw_map_data, get_random_map_name
+
 from game.engine.level_factory import build_level
+from game.engine.map_loader import get_random_map_name, load_raw_map_data
+from game.engine.physics import create_space, update_space
 from game.engine.slingshot import Slingshot
-from game.online_consumers import OnlineConsumer, games, new_game, level_message, player_to_act
+from game.online_consumers import (
+    OnlineConsumer,
+    games,
+    level_message,
+    new_game,
+    player_to_act,
+)
+
 
 class GameConsumer(AsyncJsonWebsocketConsumer):
     async def connect(self):
@@ -19,14 +28,22 @@ class GameConsumer(AsyncJsonWebsocketConsumer):
 
     async def disconnect(self, code):
         self.connected = False
-    
+
     async def load_level(self):
         self.level = load_raw_map_data(get_random_map_name())
         self.space = create_space()
         self.ball, self.hole, self.zones = build_level(self.space, self.level)
         self.slingshot = Slingshot()
         self.hits = [0]
-        await self.send_json({"type": "level", **self.level, "score": self.score, "max_power": self.slingshot.max_power, "colors": [self.ball.color]})
+        await self.send_json(
+            {
+                "type": "level",
+                **self.level,
+                "score": self.score,
+                "max_power": self.slingshot.max_power,
+                "colors": [self.ball.color],
+            }
+        )
 
     async def receive_json(self, content):
         start, end = content
@@ -47,10 +64,20 @@ class GameConsumer(AsyncJsonWebsocketConsumer):
             update_space(self.space)
             if self.hole.is_ball_in(self.ball):
                 self.score[0] += 1
-                await self.send_json({"type": "scored", "player": 0, "score": self.score})
+                await self.send_json(
+                    {"type": "scored", "player": 0, "score": self.score}
+                )
                 await asyncio.sleep(2)
                 await self.load_level()
-            await self.send_json({"type": "state", "balls": [self.ball.pos], "turn": 0, "can_shoot": self.ball.is_stopped(), "hits": self.hits})
+            await self.send_json(
+                {
+                    "type": "state",
+                    "balls": [self.ball.pos],
+                    "turn": 0,
+                    "can_shoot": self.ball.is_stopped(),
+                    "hits": self.hits,
+                }
+            )
             await asyncio.sleep(1 / 60)
 
 

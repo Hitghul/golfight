@@ -1,8 +1,9 @@
 from game.engine.ball import Ball
-from game.engine.wall import Wall
-from game.engine.hole import Hole
-from game.engine.zone import SandZone, WaterZone
 from game.engine.constants import BALL_COLOR_P1, BALL_COLOR_P2
+from game.engine.hole import Hole
+from game.engine.wall import Wall
+from game.engine.zone import SandZone, WaterZone
+
 
 def create_zones(raw_zones):
     zones = []
@@ -15,13 +16,17 @@ def create_zones(raw_zones):
                 zones.append(WaterZone(*rect))
     return zones
 
+
 def build_level(space, raw_data):
     for w in raw_data["walls"]:
         Wall(space, (w[0], w[1]), (w[2], w[3]))
-    ball = Ball(space, raw_data["start_pos"][0], raw_data["start_pos"][1], color=BALL_COLOR_P1)
+    ball = Ball(
+        space, raw_data["start_pos"][0], raw_data["start_pos"][1], color=BALL_COLOR_P1
+    )
     hole = Hole(raw_data["hole_pos"][0], raw_data["hole_pos"][1])
     zones = create_zones(raw_data.get("zones", []))
     return ball, hole, zones
+
 
 def build_versus_level(space, raw_data):
     for w in raw_data["walls"]:

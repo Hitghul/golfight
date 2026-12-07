@@ -6,14 +6,14 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.contrib.auth.models import User
 from django.utils import timezone
 
-from game.models import Map, Participation, Round, Session
-from lobby.consumers import rooms, in_room
-from game.engine.physics import create_space, update_space
 from game.engine.hole import Hole
-from game.engine.wall import Wall
 from game.engine.level_factory import build_versus_level
 from game.engine.map_loader import load_raw_map_data
+from game.engine.physics import create_space, update_space
 from game.engine.slingshot import Slingshot
+from game.engine.wall import Wall
+from game.models import Map, Participation, Round, Session
+from lobby.consumers import in_room, rooms
 
 games = {}
 MAX_WALL_LENGTH = 75
@@ -141,9 +141,21 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
                         game["winner"] = player
                         game["score"][player] += 1
                         await save_round(game, player)
-                        await self.channel_layer.group_send(f"game_{self.room_id}",{"type": "game.send", "data": {"type": "scored", "player": player, "score": game["score"]}},)
+                        await self.channel_layer.group_send(
+                            f"game_{self.room_id}",
+                            {
+                                "type": "game.send",
+                                "data": {
+                                    "type": "scored",
+                                    "player": player,
+                                    "score": game["score"],
+                                },
+                            },
+                        )
                         break
-            if game["phase"] == "moving" and all(ball.is_stopped() for ball in game["balls"]):
+            if game["phase"] == "moving" and all(
+                ball.is_stopped() for ball in game["balls"]
+            ):
                 game["phase"] = "trap"
             state = {
                 "type": "state",
@@ -158,7 +170,9 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
                 "traps": [[*wall.p1, *wall.p2] for wall in game["traps"]],
                 "remove_round": is_remove_round(game),
             }
-            await self.channel_layer.group_send(f"game_{self.room_id}", {"type": "game.send", "data": state})
+            await self.channel_layer.group_send(
+                f"game_{self.room_id}", {"type": "game.send", "data": state}
+            )
             await asyncio.sleep(1 / 60)
 
     async def receive_json(self, content):
@@ -189,7 +203,9 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
                 game["shots"] += 1
 
     def place(self, game, pos):
-        if any(zone.zone_type == "water" and zone.contains(pos) for zone in game["zones"]):
+        if any(
+            zone.zone_type == "water" and zone.contains(pos) for zone in game["zones"]
+        ):
             return
         opponent = 1 - self.player
         if game["step"] % 2 == 0:
@@ -218,7 +234,9 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
             game["phase"] = "shoot"
 
     async def disconnect(self, code):
-        await self.channel_layer.group_discard(f"game_{self.room_id}", self.channel_name)
+        await self.channel_layer.group_discard(
+            f"game_{self.room_id}", self.channel_name
+        )
         if self.room_id in games and self.username in games[self.room_id]["connected"]:
             await self.end_session()
 
@@ -243,7 +261,10 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
                 in_room.discard(name)
         game = games.pop(self.room_id, None)
         await close_session(game)
-        await self.channel_layer.group_send(f"game_{self.room_id}",{"type": "game.send", "data": {"type": "quit"}}, )
+        await self.channel_layer.group_send(
+            f"game_{self.room_id}",
+            {"type": "game.send", "data": {"type": "quit"}},
+        )
 
     async def new_round(self):
         old = games[self.room_id]

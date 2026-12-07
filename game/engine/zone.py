@@ -1,6 +1,7 @@
 from game.engine.constants import SAND_DAMPING
 from game.engine.physics import reset_body_momentum
 
+
 class Zone:
     def __init__(self, x, y, w, h, zone_type):
         self.rect = (x, y, w, h)
@@ -18,7 +19,10 @@ class SandZone(Zone):
     def apply(self, ball, dt):
         if self.contains(ball.pos):
             factor = max(0.0, 1.0 - (SAND_DAMPING * dt))
-            ball.body.velocity = (ball.body.velocity.x * factor, ball.body.velocity.y * factor)
+            ball.body.velocity = (
+                ball.body.velocity.x * factor,
+                ball.body.velocity.y * factor,
+            )
 
 
 class WaterZone(Zone):

@@ -1,5 +1,7 @@
 import pymunk
-from game.engine.constants import FPS, COLLISION_TYPE_BALL
+
+from game.engine.constants import COLLISION_TYPE_BALL, FPS
+
 
 def setup_ball_collision_handler(space):
     def pre_solve(arbiter, space_obj, data):
@@ -7,11 +9,8 @@ def setup_ball_collision_handler(space):
         arbiter.elasticity = 0.90
         arbiter.friction = 0.35
 
-    space.on_collision(
-        COLLISION_TYPE_BALL,
-        COLLISION_TYPE_BALL,
-        pre_solve=pre_solve
-    )
+    space.on_collision(COLLISION_TYPE_BALL, COLLISION_TYPE_BALL, pre_solve=pre_solve)
+
 
 def create_space():
     space = pymunk.Space()
@@ -20,10 +19,12 @@ def create_space():
     setup_ball_collision_handler(space)
     return space
 
+
 def update_space(space, substeps=3):
     dt = 1.0 / FPS
     for _ in range(substeps):
         space.step(dt / substeps)
+
 
 def reset_body_momentum(body):
     body.velocity = (0, 0)

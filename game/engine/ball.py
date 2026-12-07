@@ -1,12 +1,21 @@
 import pymunk
-from game.engine.constants import BALL_RADIUS, BALL_MASS, SHOOT_SPEED_THRESHOLD, COLLISION_TYPE_BALL
+
+from game.engine.constants import (
+    BALL_MASS,
+    BALL_RADIUS,
+    COLLISION_TYPE_BALL,
+    SHOOT_SPEED_THRESHOLD,
+)
+
 
 class Ball:
     def __init__(self, space, x, y, color):
         self.color = color
         self.last_safe_pos = (x, y)
 
-        self.body = pymunk.Body(BALL_MASS, pymunk.moment_for_circle(BALL_MASS, 0, BALL_RADIUS))
+        self.body = pymunk.Body(
+            BALL_MASS, pymunk.moment_for_circle(BALL_MASS, 0, BALL_RADIUS)
+        )
         self.body.position = (x, y)
         self.body.velocity_func = self._update_velocity
         self.shape = pymunk.Circle(self.body, BALL_RADIUS)

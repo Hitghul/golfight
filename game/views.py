@@ -7,5 +7,6 @@ from django.shortcuts import render
 def home(request):
     return render(request, "game/index.html")
 
+
 def health(request):
     return HttpResponse("ok")

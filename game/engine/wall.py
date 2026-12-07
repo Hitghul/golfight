@@ -1,5 +1,6 @@
 import pymunk
 
+
 class Wall:
     def __init__(self, space, p1, p2, thickness=15):
         self.body = pymunk.Body(body_type=pymunk.Body.STATIC)
