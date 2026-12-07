@@ -6,14 +6,15 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.contrib.auth.models import User
 from django.utils import timezone
 
+from game.engine.constants import FPS
 from game.engine.hole import Hole
 from game.engine.level_factory import build_versus_level
 from game.engine.map_loader import load_raw_map_data
-from game.engine.physics import create_space, update_space
+from game.engine.physics import apply_terrain, create_space, update_space
 from game.engine.slingshot import Slingshot
 from game.engine.wall import Wall
 from game.models import Map, Participation, Round, Session
-from lobby.consumers import in_room, rooms
+from lobby.consumers import close_room, rooms
 
 games = {}
 MAX_WALL_LENGTH = 75
@@ -133,10 +134,9 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
         while self.room_id in games:
             game = games[self.room_id]
             for player, ball in enumerate(game["balls"]):
-                for zone in game["zones"]:
-                    if zone.apply(ball, 1 / 60) == "WATER_HAZARD":
-                        game["hits"][player] += 1
-                game["holes"][player].apply_gravity(ball)
+                game["hits"][player] += apply_terrain(
+                    ball, game["holes"][player], game["zones"]
+                )
             update_space(game["space"])
             if game["winner"] is None:
                 for player, ball in enumerate(game["balls"]):
@@ -178,7 +178,7 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
             await self.channel_layer.group_send(
                 f"game_{self.room_id}", {"type": "game.send", "data": state}
             )
-            await asyncio.sleep(1 / 60)
+            await asyncio.sleep(1 / FPS)
 
     async def receive_json(self, content):
         if "vote" in content:
@@ -281,10 +281,7 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
             await self.end_session()
 
     async def end_session(self):
-        room = rooms.pop(self.room_id, None)
-        if room is not None:
-            for name in room["players"]:
-                in_room.discard(name)
+        close_room(self.room_id)
         game = games.pop(self.room_id, None)
         await close_session(game)
         await self.channel_layer.group_send(

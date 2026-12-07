@@ -12,10 +12,9 @@
   <h2>Room</h2>
   <p>Players: <span id="room-players"></span></p>
   <p>Map: <span id="room-map"></span></p>
-  <button onclick="chooseMap('map_square.json')">Square</button>
-  <button onclick="chooseMap('map_triangle.json')">Triangle</button>
-  <button onclick="chooseMap('map_octagon.json')">Octagon</button>
-  <button onclick="chooseMap('map_hazards.json')">Hazards</button>
+  {% for json_file, name in maps.items %}
+  <button onclick="chooseMap('{{ json_file }}')">{{ name }}</button>
+  {% endfor %}
   <p>Ready: <span id="room-ready"></span></p>
   <button onclick="sendReady()">Ready</button>
   <p id="room-status"></p>
