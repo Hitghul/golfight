@@ -8,6 +8,12 @@
 
 <ul id="players"></ul>
 
+<div id="invite" hidden>
+  <p><span id="invite-from"></span> invites you to play.</p>
+  <button class="small" onclick="answerInvite(true)">Accept</button>
+  <button class="small" onclick="answerInvite(false)">Refuse</button>
+</div>
+
 <div id="room" hidden>
   <h2>Room</h2>
   <p>Players: <span id="room-players"></span></p>
@@ -24,6 +30,7 @@
 <script>
   const myName = "{{ user.username }}";
   const socket = new WebSocket(location.origin.replace("http", "ws") + "/ws/lobby");
+  let inviteFrom = null;
 
   socket.onclose = () => {
     document.getElementById("status").textContent = "Disconnected from the server";
@@ -37,16 +44,13 @@
     }
 
     if (data.type === "invite") {
-      const accepted = confirm(data.from + " invites you to play. Accept?");
-      socket.send(JSON.stringify({action: "answer", to: data.from, accepted: accepted}));
+      inviteFrom = data.from;
+      document.getElementById("invite-from").textContent = data.from;
+      document.getElementById("invite").hidden = false;
     }
 
     if (data.type === "answer") {
-      if (data.accepted) {
-        alert(data.from + " accepted");
-      } else {
-        alert(data.from + " refused");
-      }
+      document.getElementById("status").textContent = data.from + (data.accepted ? " accepted" : " refused");
     }
 
     if (data.type === "room") {
@@ -78,6 +82,7 @@
       button.textContent = "Invite";
       button.onclick = () => {
         socket.send(JSON.stringify({action: "invite", to: name}));
+        document.getElementById("status").textContent = "Invitation sent to " + name;
       };
 
       item.appendChild(button);
@@ -88,7 +93,14 @@
     }
   }
 
+  function answerInvite(accepted) {
+    document.getElementById("invite").hidden = true;
+    socket.send(JSON.stringify({action: "answer", to: inviteFrom, accepted: accepted}));
+    inviteFrom = null;
+  }
+
   function showRoom(room) {
+    document.getElementById("invite").hidden = true;
     document.getElementById("room").hidden = false;
     document.getElementById("room-players").textContent = room.players.join(" vs ");
     document.getElementById("room-map").textContent = room.map;
