@@ -2,9 +2,10 @@ import asyncio
 
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
+from game.engine.constants import FPS
 from game.engine.level_factory import build_level
 from game.engine.map_loader import get_random_map_name, load_raw_map_data
-from game.engine.physics import create_space, update_space
+from game.engine.physics import apply_terrain, create_space, update_space
 from game.engine.slingshot import Slingshot
 from game.online_consumers import (
     OnlineConsumer,
@@ -42,6 +43,7 @@ class GameConsumer(AsyncJsonWebsocketConsumer):
                 "score": self.score,
                 "max_power": self.slingshot.max_power,
                 "colors": [self.ball.color],
+                "names": [self.scope["user"].username],
             }
         )
 
@@ -57,10 +59,7 @@ class GameConsumer(AsyncJsonWebsocketConsumer):
 
     async def game_loop(self):
         while self.connected:
-            for zone in self.zones:
-                if zone.apply(self.ball, 1 / 60) == "WATER_HAZARD":
-                    self.hits[0] += 1
-            self.hole.apply_gravity(self.ball)
+            self.hits[0] += apply_terrain(self.ball, self.hole, self.zones)
             update_space(self.space)
             if self.hole.is_ball_in(self.ball):
                 self.score[0] += 1
@@ -76,9 +75,10 @@ class GameConsumer(AsyncJsonWebsocketConsumer):
                     "turn": 0,
                     "can_shoot": self.ball.is_stopped(),
                     "hits": self.hits,
+                    "speeds": [int(self.ball.speed)],
                 }
             )
-            await asyncio.sleep(1 / 60)
+            await asyncio.sleep(1 / FPS)
 
 
 class VersusConsumer(OnlineConsumer):
@@ -88,7 +88,7 @@ class VersusConsumer(OnlineConsumer):
             await self.close()
             return
         self.username = self.scope["user"].username
-        game = new_game(get_random_map_name())
+        game = new_game(get_random_map_name(), [])
         game["connected"].add(self.username)
         games[self.room_id] = game
         await self.accept()

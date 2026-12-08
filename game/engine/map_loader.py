@@ -4,12 +4,16 @@ import random
 from pathlib import Path
 
 MAPS_DIR = Path(__file__).resolve().parent.parent / "maps"
+MAPS = {
+    "map_square.json": "Square",
+    "map_triangle.json": "Triangle",
+    "map_octagon.json": "Octagon",
+    "map_hazards.json": "Hazards",
+}
 
 
 def get_random_map_name():
-    return random.choice(
-        ["map_square.json", "map_triangle.json", "map_octagon.json", "map_hazards.json"]
-    )
+    return random.choice(list(MAPS))
 
 
 def load_raw_map_data(filename):

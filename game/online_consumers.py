@@ -6,20 +6,21 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.contrib.auth.models import User
 from django.utils import timezone
 
+from game.engine.constants import FPS
 from game.engine.hole import Hole
 from game.engine.level_factory import build_versus_level
 from game.engine.map_loader import inside_map, load_raw_map_data
-from game.engine.physics import create_space, update_space
+from game.engine.physics import apply_terrain, create_space, update_space
 from game.engine.slingshot import Slingshot
 from game.engine.wall import Wall
 from game.models import Map, Participation, Round, Session
-from lobby.consumers import in_room, rooms
+from lobby.consumers import close_room, rooms
 
 games = {}
 MAX_WALL_LENGTH = 75
 
 
-def new_game(map_name):
+def new_game(map_name, names):
     level = load_raw_map_data(map_name)
     space = create_space()
     ball1, ball2, zones = build_versus_level(space, level)
@@ -43,6 +44,7 @@ def new_game(map_name):
         "votes": set(),
         "session": None,
         "users": [],
+        "names": names,
     }
 
 
@@ -84,6 +86,8 @@ def level_message(game):
         "score": game["score"],
         "max_power": game["slingshot"].max_power,
         "colors": [ball.color for ball in game["balls"]],
+        "names": game["names"],
+        "winner": game["winner"],
     }
 
 
@@ -118,7 +122,7 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
         await self.channel_layer.group_add(f"game_{self.room_id}", self.channel_name)
         game = games.get(self.room_id)
         if game is None:
-            game = new_game(room["map"])
+            game = new_game(room["map"], room["players"])
             games[self.room_id] = game
             asyncio.create_task(self.game_loop())
             game["session"], game["users"] = await open_session(room["players"])
@@ -130,10 +134,9 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
         while self.room_id in games:
             game = games[self.room_id]
             for player, ball in enumerate(game["balls"]):
-                for zone in game["zones"]:
-                    if zone.apply(ball, 1 / 60) == "WATER_HAZARD":
-                        game["hits"][player] += 1
-                game["holes"][player].apply_gravity(ball)
+                game["hits"][player] += apply_terrain(
+                    ball, game["holes"][player], game["zones"]
+                )
             update_space(game["space"])
             if game["winner"] is None:
                 for player, ball in enumerate(game["balls"]):
@@ -169,11 +172,13 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
                 "holes": [hole.pos for hole in game["holes"]],
                 "traps": [[*wall.p1, *wall.p2] for wall in game["traps"]],
                 "remove_round": is_remove_round(game),
+                "speeds": [int(ball.speed) for ball in game["balls"]],
+                "waiting": len(game["connected"]) < len(game["names"]),
             }
             await self.channel_layer.group_send(
                 f"game_{self.room_id}", {"type": "game.send", "data": state}
             )
-            await asyncio.sleep(1 / 60)
+            await asyncio.sleep(1 / FPS)
 
     async def receive_json(self, content):
         if "vote" in content:
@@ -244,8 +249,29 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
         await self.channel_layer.group_discard(
             f"game_{self.room_id}", self.channel_name
         )
-        if self.room_id in games and self.username in games[self.room_id]["connected"]:
+        game = games.get(self.room_id)
+        if game is None or self.username not in game["connected"]:
+            return
+        if self.room_id not in rooms:
             await self.end_session()
+            return
+        game["connected"].discard(self.username)
+        asyncio.create_task(self.forfeit())
+
+    async def forfeit(self):
+        await asyncio.sleep(30)
+        game = games.get(self.room_id)
+        if game is None or self.username in game["connected"]:
+            return
+        if game["winner"] is None:
+            game["winner"] = 1 - self.player
+            game["score"][game["winner"]] += 1
+            await save_round(game, game["winner"])
+        await self.channel_layer.group_send(
+            f"game_{self.room_id}",
+            {"type": "game.send", "data": {"type": "forfeit"}},
+        )
+        await self.end_session()
 
     async def game_send(self, event):
         await self.send_json(event["data"])
@@ -262,10 +288,7 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
             await self.end_session()
 
     async def end_session(self):
-        room = rooms.pop(self.room_id, None)
-        if room is not None:
-            for name in room["players"]:
-                in_room.discard(name)
+        close_room(self.room_id)
         game = games.pop(self.room_id, None)
         await close_session(game)
         await self.channel_layer.group_send(
@@ -275,7 +298,7 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
 
     async def new_round(self):
         old = games[self.room_id]
-        game = new_game(old["map"])
+        game = new_game(old["map"], old["names"])
         game["score"] = old["score"]
         game["connected"] = old["connected"]
         game["session"] = old["session"]

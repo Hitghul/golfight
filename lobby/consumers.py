@@ -2,12 +2,20 @@ import itertools
 
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
+from game.engine.map_loader import MAPS
+
 online_players = {}
 pending_invites = set()
 rooms = {}
 in_room = set()
 room_ids = itertools.count(1)
-MAPS = ["map_square.json", "map_triangle.json", "map_octagon.json", "map_hazards.json"]
+
+
+def close_room(room_id):
+    room = rooms.pop(room_id, None)
+    if room is not None:
+        for name in room["players"]:
+            in_room.discard(name)
 
 
 class LobbyConsumer(AsyncJsonWebsocketConsumer):
@@ -25,14 +33,11 @@ class LobbyConsumer(AsyncJsonWebsocketConsumer):
 
     async def disconnect(self, code):
         if self.room_id in rooms and not rooms[self.room_id]["started"]:
-            room = rooms.pop(self.room_id, None)
-            if room is not None:
-                for name in room["players"]:
-                    in_room.discard(name)
-                await self.channel_layer.group_send(
-                    f"room_{self.room_id}",
-                    {"type": "room.closed", "from": self.username},
-                )
+            close_room(self.room_id)
+            await self.channel_layer.group_send(
+                f"room_{self.room_id}",
+                {"type": "room.closed", "from": self.username},
+            )
         if online_players.get(self.username) == self.channel_name:
             online_players.pop(self.username)
         await self.channel_layer.group_discard("lobby", self.channel_name)
@@ -88,7 +93,7 @@ class LobbyConsumer(AsyncJsonWebsocketConsumer):
                 room_id = next(room_ids)
                 rooms[room_id] = {
                     "players": [target, self.username],
-                    "map": "map_square.json",
+                    "map": list(MAPS)[0],
                     "ready": set(),
                     "started": False,
                 }
