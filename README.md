@@ -5,6 +5,11 @@ C'est un jeu de mini-golf 2D en vue du dessus, en 1 contre 1. Sa particularité 
 Il faut donc piéger l'autre tout en se sortant du piège qu'il nous a tendu.
 
 ---
+## Vidéo démo
+
+- [Voir la vidéo démo du projet](https://streamable.com/l5h8t6?src=player-page-share)
+
+---
 ## Lancer en local (Docker)
 
 Prérequis : Docker
