@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from game.engine.hole import Hole
 from game.engine.level_factory import build_versus_level
-from game.engine.map_loader import load_raw_map_data
+from game.engine.map_loader import inside_map, load_raw_map_data
 from game.engine.physics import create_space, update_space
 from game.engine.slingshot import Slingshot
 from game.engine.wall import Wall
@@ -203,6 +203,8 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
                 game["shots"] += 1
 
     def place(self, game, pos):
+        if not inside_map(pos, game["level"]["walls"], margin=25):
+            return
         if any(
             zone.zone_type == "water" and zone.contains(pos) for zone in game["zones"]
         ):
@@ -224,6 +226,11 @@ class OnlineConsumer(AsyncJsonWebsocketConsumer):
             if length > MAX_WALL_LENGTH:
                 x2 = x1 + (x2 - x1) * MAX_WALL_LENGTH / length
                 y2 = y1 + (y2 - y1) * MAX_WALL_LENGTH / length
+            walls = game["level"]["walls"]
+            if length < 10 or not (
+                inside_map((x1, y1), walls) and inside_map((x2, y2), walls)
+            ):
+                return
             game["traps"].append(Wall(game["space"], (x1, y1), (x2, y2)))
             game["phase"] = "shoot"
         if "remove_wall" in content and is_remove_round(game):

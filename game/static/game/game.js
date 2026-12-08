@@ -113,6 +113,29 @@ function distanceToWall([px, py], [x1, y1, x2, y2]) {
   return Math.hypot(x1 + t * dx - px, y1 + t * dy - py);
 }
 
+function getOuterPoly(walls) {
+  const poly = [];
+  for (const [x1, y1, x2, y2] of walls) {
+    poly.push([x1, y1]);
+    if (x2 === poly[0][0] && y2 === poly[0][1]) return poly;
+  }
+  return poly;
+}
+
+function insideMap([x, y], margin = 0) {
+  const poly = getOuterPoly(level.walls);
+  let inside = false;
+  for (let i = 0; i < poly.length; i++) {
+    const [x1, y1] = poly[i];
+    const [x2, y2] = poly[(i + 1) % poly.length];
+    if ((y1 > y) !== (y2 > y) && x < x1 + (y - y1) * (x2 - x1) / (y2 - y1)) {
+      inside = !inside;
+    }
+  }
+  if (!inside) return false;
+  return !margin || level.walls.every((w) => distanceToWall([x, y], w) >= margin);
+}
+
 function wallUnder(pos) {
   return traps.findIndex((wall) => distanceToWall(pos, wall) < 15);
 }
@@ -134,9 +157,12 @@ function trapClick(pos) {
       ws.send(JSON.stringify({remove_wall: index}));
     }
   } else if (wallStart) {
-    ws.send(JSON.stringify({add_wall: [...wallStart, ...limitWall(wallStart, pos)]}));
-    wallStart = null;
-  } else {
+    const end = limitWall(wallStart, pos);
+    if (insideMap(end) && Math.hypot(end[0] - wallStart[0], end[1] - wallStart[1]) >= 10) {
+      ws.send(JSON.stringify({add_wall: [...wallStart, ...end]}));
+      wallStart = null;
+    }
+  } else if (insideMap(pos)) {
     wallStart = pos;
   }
 }
@@ -152,7 +178,8 @@ function actionText() {
 canvas.onmousedown = (event) => {
   if (!balls || !canShoot || winner !== null) return;
   if (phase === "placement") {
-    if (isMyAction()) ws.send(JSON.stringify({place: mousePos(event)}));
+    const pos = mousePos(event);
+    if (isMyAction() && insideMap(pos, 25)) ws.send(JSON.stringify({place: pos}));
     return;
   }
   if (phase === "trap") {
@@ -215,9 +242,9 @@ function drawTraps() {
     }
     drawLine(x1, y1, x2, y2, 10, color);
   }
-  if (wallStart) {
+  if (wallStart && mouse) {
     const [x2, y2] = limitWall(wallStart, mouse);
-    drawLine(wallStart[0], wallStart[1], x2, y2, 10, "#8b4513");
+    drawLine(wallStart[0], wallStart[1], x2, y2, 10, insideMap([x2, y2]) ? "#8b4513" : "red");
   }
 }
 
